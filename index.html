@@ -800,8 +800,15 @@
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    // Soft round dot; points are square by default
+    var c = document.createElement('canvas');
+    c.width = c.height = 16;
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(8, 8, 7, 0, 2*Math.PI); ctx.fill();
+    // size is in CSS pixels: three.js applies the pixel ratio itself
     var points = new THREE.Points(geo, new THREE.PointsMaterial({
-      color:0xdfe6ff, size:1.5*renderer.getPixelRatio(), sizeAttenuation:false,
+      color:0xdfe6ff, map:new THREE.CanvasTexture(c), size:1.7, sizeAttenuation:false,
       transparent:true, opacity:0, depthWrite:false
     }));
     scene.add(points);
