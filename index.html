@@ -604,12 +604,12 @@
         if (i === 0){
           flyTo(STOPS[0].lat, STOPS[0].lon);
         } else {
-          flightMs = reduceMotion ? 0 : 2200 * Math.sqrt(STOP_PROGRESS[i] - STOP_PROGRESS[i-1]);
+          flightMs = reduceMotion ? 0 : 3400 * Math.sqrt(STOP_PROGRESS[i] - STOP_PROGRESS[i-1]);
           drawRoute(STOP_PROGRESS[i], flightMs, true);
         }
       }
       // Time to land and read the card; longer cards get longer
-      var pause = 1300 + STOPS[i].blurb.length * 9;
+      var pause = 2800 + STOPS[i].blurb.length * 25;
       i++;
       replayTimer = setTimeout(i < STOPS.length ? step : endReplay, flightMs + pause);
     }
@@ -1130,7 +1130,8 @@
     updateFlight(now);
 
     var idle = now - lastInteraction > 3200;
-    if (idle && !dragging && !reduceMotion){
+    // Hold still at each stop during a replay
+    if (idle && !dragging && !reduceMotion && replayTimer === null){
       autoRotate = true;
     }
     if (autoRotate && !dragging){
