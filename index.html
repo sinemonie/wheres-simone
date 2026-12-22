@@ -669,7 +669,7 @@
     if (stop.lat !== null){
       flyTo(stop.lat, stop.lon);
     } else {
-      // No single place for this leg, so face the middle of all of it
+      // No single place for this leg, so face where most of it happened
       flyTo(nomadView.lat, nomadView.lon);
     }
   }
@@ -1084,11 +1084,9 @@
     return 400 + angle * 180/Math.PI * 6 + NOMAD_LANDING_MS;
   });
 
-  // Middle of all the nomad cities, for looking at the leg as a whole
-  var nomadView = vectorToLatLon(NOMAD.reduce(function(sum, c){
-    return sum.add(latLonToVector3(c.lat, c.lon, 1));
-  }, new THREE.Vector3()).normalize());
-  nomadView.lat = Math.min(nomadView.lat, 20); // the true middle is Siberia, which is mostly not the point
+  // Where to look for the nomad leg as a whole: east Asia, where most of its
+  // lines meet. (The average of the cities lands somewhere it never went.)
+  var nomadView = { lat:18, lon:115 };
 
   function showMarker(id){
     var m = markerGroups[id];
