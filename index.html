@@ -201,6 +201,24 @@
     z-index:10;
   }
 
+  /* Name of the nomad city the line is landing in */
+  #city-label{
+    position:absolute;
+    left:0; top:0;
+    z-index:12;
+    padding:4px 9px;
+    border-radius:6px;
+    background:var(--card);
+    color:var(--ink);
+    font-size:12.5px;
+    font-weight:600;
+    white-space:nowrap;
+    box-shadow:0 4px 12px var(--shadow);
+    opacity:0;
+    transition:opacity .15s ease;
+    pointer-events:none;
+  }
+
   /* ---------- Boarding pass (over globe) ---------- */
   #callout{
     position:absolute;
@@ -253,6 +271,9 @@
     line-height:1;
   }
   .pass-route .from{ color:var(--muted); }
+  .pass-route .flip{ animation:flip .28s ease-out; }
+  @keyframes flip{ from{ transform:rotateX(-90deg); opacity:0; } }
+  #pass-from, #pass-to{ display:inline-block; }
   .pass-route .track{
     flex:1;
     display:flex;
@@ -405,7 +426,7 @@
   }
 
   @media (prefers-reduced-motion: reduce){
-    * { transition:none !important; }
+    * { transition:none !important; animation:none !important; }
   }
 </style>
 </head>
@@ -431,10 +452,11 @@
 
   <div id="globe-wrap">
     <canvas id="globe-canvas" role="img" aria-label="Globe showing the route from Taipei to London"></canvas>
+    <div id="city-label" aria-hidden="true"></div>
     <div id="callout" aria-live="polite">
       <div class="pass">
         <div class="pass-main">
-          <div class="pass-route">
+          <div class="pass-route" aria-live="off">
             <span class="from" id="pass-from"></span>
             <span class="track" role="img" aria-label="to"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 12c0-.8-.7-1.5-1.5-1.5h-5.2L10 2H8l2.6 8.5H5.4L3.6 8H2l1.1 4L2 16h1.6l1.8-2.5h5.2L8 22h2l5.3-8.5h5.2c.8 0 1.5-.7 1.5-1.5z"/></svg></span>
             <span id="pass-to"></span>
@@ -457,7 +479,7 @@
     <div id="sidebar-scroll">
     <div id="legs"></div>
     <div id="sidebar-footer">
-      <p>Built with a rotating globe, five pins, and no calendar years in sight. → <a href="https://github.com/sinemonie" target="_blank" rel="noopener">github.com/sinemonie</a></p>
+      <p>Built with a rotating globe, five pins, a lot of detours, and no calendar years in sight. → <a href="https://github.com/sinemonie" target="_blank" rel="noopener">github.com/sinemonie</a></p>
     </div>
     </div>
   </nav>
@@ -496,6 +518,64 @@
   ];
 
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // The nomad years, hop by hop, between LA and London. "code" goes on the
+  // boarding pass; "side" lists trips made from that base (dots, no lines).
+  // Simplified: returns to the same base and airport connections are left out.
+  var NOMAD = [
+    { year:1, code:'SPU', name:'Split', country:'Croatia', lat:43.51, lon:16.44 },
+    { year:1, code:'PRG', name:'Prague', country:'Czechia', lat:50.08, lon:14.44, side:[
+      ['Budapest','Hungary',47.50,19.04], ['Amsterdam','Netherlands',52.37,4.90] ] },
+    { year:1, code:'LIS', name:'Lisbon', country:'Portugal', lat:38.72, lon:-9.14, side:[
+      ['Stockholm','Sweden',59.33,18.07], ['Limerick','Ireland',52.66,-8.63], ['Ponta Delgada','Portugal',37.74,-25.67] ] },
+    { year:1, code:'KIX', name:'Kyoto', country:'Japan', lat:35.01, lon:135.77, side:[
+      ['Fukuoka','Japan',33.59,130.40], ['Nagasaki','Japan',32.75,129.88], ['Onomichi','Japan',34.41,133.20], ['Osaka','Japan',34.69,135.50] ] },
+    { year:1, code:'KUL', name:'Kuala Lumpur', country:'Malaysia', lat:3.14, lon:101.69, side:[
+      ['Langkawi','Malaysia',6.35,99.80], ['Hong Kong',null,22.32,114.17] ] },
+    { year:1, code:'CNX', name:'Chiang Mai', country:'Thailand', lat:18.79, lon:98.99 },
+    { year:1, code:'SYD', name:'Sydney', country:'Australia', lat:-33.87, lon:151.21 },
+    { year:1, code:'AKL', name:'Auckland', country:'New Zealand', lat:-36.85, lon:174.76 },
+    { year:1, code:'EZE', name:'Buenos Aires', country:'Argentina', lat:-34.60, lon:-58.38 },
+    { year:1, code:'COR', name:'Córdoba', country:'Argentina', lat:-31.42, lon:-64.18, side:[
+      ['Santiago','Chile',-33.45,-70.67], ['El Calafate','Argentina',-50.34,-72.26] ] },
+    { year:1, code:'LIM', name:'Lima', country:'Peru', lat:-12.05, lon:-77.04, side:[
+      ['Huacachina','Peru',-14.09,-75.76], ['Cusco','Peru',-13.53,-71.97] ] },
+    { year:1, code:'MDE', name:'Medellín', country:'Colombia', lat:6.24, lon:-75.58 },
+    { year:1, code:'BOG', name:'Bogotá', country:'Colombia', lat:4.71, lon:-74.07, side:[
+      ['Cartagena','Colombia',10.39,-75.51], ['San Bernardo Islands','Colombia',9.75,-75.85],
+      ['La Paz','Bolivia',-16.49,-68.12], ['Uyuni','Bolivia',-20.46,-66.82] ] },
+    { year:1, code:'MEX', name:'Mexico City', country:'Mexico', lat:19.43, lon:-99.13, side:[
+      ['Pachuca','Mexico',20.12,-98.74], ['Puebla','Mexico',19.04,-98.21] ] },
+    { year:2, code:'TPE', name:'Taipei', country:'Taiwan', lat:25.03, lon:121.57 },
+    { year:2, code:'HAN', name:'Hanoi', country:'Vietnam', lat:21.03, lon:105.85, side:[
+      ['Phong Nha','Vietnam',17.61,106.31], ['Huế','Vietnam',16.46,107.59], ['Ho Chi Minh City','Vietnam',10.78,106.70] ] },
+    { year:2, code:'PUS', name:'Busan', country:'South Korea', lat:35.18, lon:129.08 },
+    { year:2, code:'SYD', name:'Sydney', country:'Australia', lat:-33.87, lon:151.21, side:[
+      ['Melbourne','Australia',-37.81,144.96] ] },
+    { year:2, code:'NRT', name:'Tokyo', country:'Japan', lat:35.68, lon:139.69, side:[
+      ['Hakuba','Japan',36.70,137.86] ] },
+    { year:2, code:'CNX', name:'Chiang Mai', country:'Thailand', lat:18.79, lon:98.99 },
+    { year:2, code:'REP', name:'Siem Reap', country:'Cambodia', lat:13.36, lon:103.86, side:[
+      ['Phnom Penh','Cambodia',11.56,104.92] ] },
+    { year:2, code:'KEF', name:'Iceland', country:'Iceland', lat:64.00, lon:-22.56, side:[
+      ['Borgarnes','Iceland',64.54,-21.92] ] },
+    { year:2, code:'CDG', name:'Paris', country:'France', lat:48.86, lon:2.35 },
+    { year:2, code:'JFK', name:'New York', country:'United States', lat:40.68, lon:-73.94 },
+    { year:2, code:'SIN', name:'Singapore', country:'Singapore', lat:1.35, lon:103.82 },
+    { year:2, code:'TPE', name:'Taipei', country:'Taiwan', lat:25.03, lon:121.57 }
+  ];
+
+  // "50 places, 20 countries", counting each place once
+  var nomadCount = (function(){
+    var places = {}, countries = {};
+    function add(name, country){ places[name] = 1; if (country) countries[country] = 1; }
+    NOMAD.forEach(function(c){
+      add(c.name, c.country);
+      (c.side || []).forEach(function(t){ add(t[0], t[1]); });
+    });
+    return Object.keys(places).length + ' places, ' + Object.keys(countries).length + ' countries';
+  })();
+  STOPS[4].blurb += ' ' + nomadCount + '.';
 
   // ---------------------------------------------------------------
   // Timeline, place card and replay. Set up before the globe, so the
@@ -548,10 +628,22 @@
     });
   }
 
+  function showCodes(from, to){
+    [[passFrom, from], [passTo, to]].forEach(function(pair){
+      var el = pair[0];
+      if (el.textContent === pair[1]) return;
+      el.textContent = pair[1];
+      el.classList.remove('flip');
+      void el.offsetWidth; // restart the animation
+      el.classList.add('flip');
+    });
+  }
+
   function showCallout(index){
     var stop = STOPS[index];
-    passFrom.textContent = index > 0 ? STOPS[index-1].code : 'N/A';
-    passTo.textContent = stop.code;
+    var from = index > 0 ? STOPS[index-1].code : 'N/A';
+    if (stop.id === 'london') from = NOMAD[NOMAD.length-1].code;
+    showCodes(from, stop.code);
     passReason.textContent = stop.reason;
     passStatus.textContent = stop.status;
     calloutAge.textContent = stop.age;
@@ -560,10 +652,12 @@
     calloutEl.classList.add('show');
   }
 
-  // How far along the route (in hops) each stop sits. The nomad leg has no
-  // fixed place, so it's the halfway point of the LA → London hop.
-  var STOP_PROGRESS = [0, 1, 2, 3, 3.5, 4];
-  var ROUTE_END = 4;
+  // How far along the route (in hops) each stop sits: three hops to LA, one
+  // to each nomad city, then the last one to London.
+  var NOMAD_FIRST = 3;                          // index of the LA → Split hop
+  var NOMAD_END = NOMAD_FIRST + NOMAD.length;   // everything nomad is drawn
+  var ROUTE_END = NOMAD_END + 1;
+  var STOP_PROGRESS = [0, 1, 2, NOMAD_FIRST, NOMAD_END, ROUTE_END];
 
   function selectStop(index){
     setActiveLeg(STOPS[index].id);
@@ -576,13 +670,12 @@
     selectStop(index);
     if (!globeReady) return;
 
-    drawRoute(ROUTE_END, drawMs || 700, false);
+    drawRoute(ROUTE_END, [drawMs || 700], false);
     if (stop.lat !== null){
       flyTo(stop.lat, stop.lon);
     } else {
-      // No fixed location for this leg — center the view roughly between
-      // the two real stops it sits between (LA and London), not an invented place.
-      flyTo(42.8, -59.2);
+      // No single place for this leg, so face the middle of all of it
+      flyTo(nomadView.lat, nomadView.lon);
     }
   }
 
@@ -604,12 +697,14 @@
         if (i === 0){
           flyTo(STOPS[0].lat, STOPS[0].lon);
         } else {
-          flightMs = reduceMotion ? 0 : 3400 * Math.sqrt(STOP_PROGRESS[i] - STOP_PROGRESS[i-1]);
-          drawRoute(STOP_PROGRESS[i], flightMs, true);
+          var legs = STOPS[i].id === 'nomad' ? nomadLegs : [3400];
+          drawRoute(STOP_PROGRESS[i], legs, true);
+          if (!reduceMotion) flightMs = legs.reduce(function(a, b){ return a + b; }, 0);
         }
       }
       // Time to land and read the card; longer cards get longer
-      var pause = 2800 + STOPS[i].blurb.length * 25;
+      // (the nomad card has already been up for the whole montage)
+      var pause = STOPS[i].id === 'nomad' && !reduceMotion ? 1500 : 2800 + STOPS[i].blurb.length * 25;
       i++;
       replayTimer = setTimeout(i < STOPS.length ? step : endReplay, flightMs + pause);
     }
@@ -626,7 +721,7 @@
     if (replayTimer === null) return;
     clearTimeout(replayTimer);
     endReplay();
-    if (globeReady) drawRoute(ROUTE_END, 700, false);
+    if (globeReady) drawRoute(ROUTE_END, [700], false);
   }
 
   document.getElementById('replay-btn').addEventListener('click', function(){
@@ -852,6 +947,11 @@
     return new THREE.Vector3(x, y, z);
   }
 
+  // Inverse of latLonToVector3, for a unit vector
+  function vectorToLatLon(p){
+    return { lat:Math.asin(p.y) * 180/Math.PI, lon:Math.atan2(p.z, -p.x) * 180/Math.PI - 180 };
+  }
+
   function markerAt(lat, lon){
     var group = new THREE.Group();
     var pos = latLonToVector3(lat, lon, RADIUS+1.2);
@@ -874,49 +974,59 @@
     return group;
   }
 
-  function buildArcPoints(latlonList, segsPerHop){
-    var pts = [];
-    for (var i=0; i<latlonList.length-1; i++){
-      var a = latlonList[i], b = latlonList[i+1];
-      var va = latLonToVector3(a.lat, a.lon, RADIUS);
-      var vb = latLonToVector3(b.lat, b.lon, RADIUS);
-      var hopHeight = RADIUS * 0.22;
-      for (var s=0; s<=segsPerHop; s++){
-        var t = s/segsPerHop;
-        var v = va.clone().lerp(vb, t).normalize();
-        var lift = RADIUS + Math.sin(t*Math.PI) * hopHeight;
-        v.multiplyScalar(lift);
-        pts.push(v);
-      }
+  // Great-circle path between two places, lifted off the surface in the middle
+  function buildArcPoints(a, b, height){
+    var va = latLonToVector3(a.lat, a.lon, 1), vb = latLonToVector3(b.lat, b.lon, 1);
+    var angle = va.angleTo(vb), pts = [], steps = 40;
+    for (var s=0; s<=steps; s++){
+      var t = s/steps;
+      var v = va.clone().multiplyScalar(Math.sin((1-t)*angle))
+        .add(vb.clone().multiplyScalar(Math.sin(t*angle))).normalize();
+      pts.push(v.multiplyScalar(RADIUS + 0.4 + Math.sin(t*Math.PI) * height(angle)));
     }
     return pts;
   }
 
   var ARC_SEGMENTS = 160, ARC_SIDES = 8;
 
-  function arcMesh(points){
-    var curve = new THREE.CatmullRomCurve3(points);
-    function tube(radius, opacity){
-      return new THREE.Mesh(
-        new THREE.TubeGeometry(curve, ARC_SEGMENTS, radius, ARC_SIDES, false),
-        flatMaterial(palette.accent, { transparent:true, opacity:opacity, depthWrite:false })
-      );
+  function arcTube(curve, radius, opacity, dashed){
+    var geo = new THREE.TubeGeometry(curve, ARC_SEGMENTS, radius, ARC_SIDES, false);
+    if (dashed){
+      // Leave out every other run of segments
+      var perSegment = ARC_SIDES * 6;
+      geo.setIndex(Array.prototype.filter.call(geo.index.array, function(_, i){
+        return Math.floor(i / perSegment) % 8 < 5;
+      }));
     }
-    var line = tube(0.5, 0.8);
-    // Wider faint tube around the line; reads as a glow at night
-    line.userData.glow = tube(1.3, 0);
+    return new THREE.Mesh(geo, flatMaterial(palette.accent, { transparent:true, opacity:opacity, depthWrite:false }));
+  }
+
+  // A main hop is a high, solid line that glows at night. Nomad hops are
+  // thinner and lower, and dashed in year two.
+  function arcMesh(a, b, nomadYear){
+    var points = buildArcPoints(a, b, function(angle){
+      return RADIUS * (nomadYear ? 0.15 * Math.sin(angle/2) : 0.22);
+    });
+    var curve = new THREE.CatmullRomCurve3(points);
+    var line = arcTube(curve, nomadYear ? 0.3 : 0.5, 0.8, nomadYear === 2);
     line.userData.curve = curve;
-    line.add(line.userData.glow);
+    line.userData.nomad = !!nomadYear;
+    if (!nomadYear){
+      line.userData.glow = arcTube(curve, 1.3, 0);
+      line.add(line.userData.glow);
+    }
     return line;
   }
 
   // Show only the first part of an arc (0–1), by limiting how much of the
   // tube is drawn. Triangles are ordered from start to end.
   function setArcDrawn(line, fraction){
-    var count = Math.round(fraction * ARC_SEGMENTS) * ARC_SIDES * 6;
-    line.visible = count > 0;
-    line.geometry.setDrawRange(0, count);
-    line.userData.glow.geometry.setDrawRange(0, count);
+    line.visible = fraction > 0;
+    [line, line.userData.glow].forEach(function(mesh){
+      if (!mesh) return;
+      var perSegment = ARC_SIDES * 6;
+      mesh.geometry.setDrawRange(0, Math.round(fraction * mesh.geometry.index.count / perSegment) * perSegment);
+    });
   }
 
   // ---------------------------------------------------------------
@@ -932,27 +1042,47 @@
     markerGroups[stop.id] = m;
   });
 
-  var pathLatLon = [
-    {lat:STOPS[0].lat, lon:STOPS[0].lon},
-    {lat:STOPS[1].lat, lon:STOPS[1].lon},
-    {lat:STOPS[2].lat, lon:STOPS[2].lon},
-    {lat:STOPS[3].lat, lon:STOPS[3].lon},
-    {lat:STOPS[5].lat, lon:STOPS[5].lon}
-  ];
+  // Every hop in order: Taipei to LA, the nomad cities, then London
+  var hopMeshes = [];
+  function addHop(a, b, nomadYear){
+    var line = arcMesh(a, b, nomadYear);
+    globeGroup.add(line);
+    hopMeshes.push(line);
+  }
+  for (var h=0; h<NOMAD_FIRST; h++) addHop(STOPS[h], STOPS[h+1]);
+  NOMAD.forEach(function(city, i){ addHop(i ? NOMAD[i-1] : STOPS[3], city, city.year); });
+  addHop(NOMAD[NOMAD.length-1], STOPS[5]);
 
-  var hopSegments = [
-    [pathLatLon[0], pathLatLon[1]],
-    [pathLatLon[1], pathLatLon[2]],
-    [pathLatLon[2], pathLatLon[3]],
-    [pathLatLon[3], pathLatLon[4]]
-  ];
-
-  var hopMeshes = hopSegments.map(function(seg){
-    var pts = buildArcPoints(seg, 40);
-    var mesh = arcMesh(pts);
-    globeGroup.add(mesh);
-    return mesh;
+  // Small dots for nomad cities and side trips
+  var cityDotMat = flatMaterial(palette.pin, { transparent:true });
+  var cityDotGeo = new THREE.SphereGeometry(1, 12, 12);
+  var cityDots = [];
+  NOMAD.forEach(function(city, i){
+    function addDot(lat, lon, size){
+      var dot = new THREE.Mesh(cityDotGeo, cityDotMat);
+      dot.position.copy(latLonToVector3(lat, lon, RADIUS+0.6));
+      dot.scale.setScalar(size);
+      dot.visible = false;
+      globeGroup.add(dot);
+      cityDots.push({ mesh:dot, at:NOMAD_FIRST + i + 1 });
+    }
+    addDot(city.lat, city.lon, 0.85);
+    (city.side || []).forEach(function(t){ addDot(t[2], t[3], 0.55); });
   });
+
+  // How long each nomad hop takes, landing included: longer flights get longer
+  var NOMAD_LANDING_MS = 250;
+  var nomadLegs = NOMAD.map(function(city, i){
+    var prev = i ? NOMAD[i-1] : STOPS[3];
+    var angle = latLonToVector3(prev.lat, prev.lon, 1).angleTo(latLonToVector3(city.lat, city.lon, 1));
+    return 400 + angle * 180/Math.PI * 6 + NOMAD_LANDING_MS;
+  });
+
+  // Middle of all the nomad cities, for looking at the leg as a whole
+  var nomadView = vectorToLatLon(NOMAD.reduce(function(sum, c){
+    return sum.add(latLonToVector3(c.lat, c.lon, 1));
+  }, new THREE.Vector3()).normalize());
+  nomadView.lat = Math.min(nomadView.lat, 20); // the true middle is Siberia, which is mostly not the point
 
   function showMarker(id){
     var m = markerGroups[id];
@@ -974,7 +1104,7 @@
   // full lines and half of the third.
   // ---------------------------------------------------------------
   var drawn = 0;
-  var flight = null; // { from, to, start, ms, follow }
+  var flight = null; // { from, to, start, legs, follow }
 
   // The dot at the tip of a line that's still being drawn
   var traveller = new THREE.Mesh(new THREE.SphereGeometry(1.25, 16, 16), flatMaterial(palette.accent));
@@ -985,19 +1115,22 @@
   traveller.add(travellerGlow);
   globeGroup.add(traveller);
 
-  function drawRoute(to, ms, follow){
+  // legs: milliseconds per hop, or a single time for the whole distance
+  function drawRoute(to, legs, follow){
     flight = null;
+    showMontage(null);
     if (dragging) follow = false; // don't pull the globe out of the visitor's hand
-    if (reduceMotion || !ms){
+    if (reduceMotion){
       setDrawn(to);
       if (follow) followTip();
     } else if (to !== drawn){
-      flight = { from:drawn, to:to, start:performance.now(), ms:ms, follow:follow };
+      flight = { from:drawn, to:to, start:performance.now(), legs:legs, follow:follow };
     }
   }
 
   function clearRoute(){
     flight = null;
+    showMontage(null);
     Object.keys(markerGroups).forEach(function(id){ markerGroups[id].visible = false; });
     setDrawn(0);
   }
@@ -1007,12 +1140,13 @@
     hopMeshes.forEach(function(line, i){
       setArcDrawn(line, Math.max(0, Math.min(1, drawn - i)));
     });
+    cityDots.forEach(function(d){ d.mesh.visible = drawn >= d.at; });
     // Pins appear as the line reaches them
     STOPS.forEach(function(stop, i){
       if (drawn >= STOP_PROGRESS[i]) showMarker(stop.id);
     });
     var hop = Math.floor(drawn);
-    traveller.visible = drawn > hop;
+    traveller.visible = drawn > hop && !!flight && replayTimer !== null;
     if (traveller.visible) traveller.position.copy(hopMeshes[hop].userData.curve.getPointAt(drawn - hop));
   }
 
@@ -1020,18 +1154,55 @@
   function followTip(){
     var hop = Math.min(Math.floor(drawn), hopMeshes.length-1);
     var p = hopMeshes[hop].userData.curve.getPointAt(drawn - hop).normalize();
-    // Inverse of latLonToVector3
-    flyTo(Math.asin(p.y) * 180/Math.PI, Math.atan2(p.z, -p.x) * 180/Math.PI - 180);
+    var place = vectorToLatLon(p);
+    flyTo(place.lat, place.lon);
   }
 
   function updateFlight(now){
     if (!flight) return;
-    var f = flight;
-    var t = Math.max(0, Math.min(1, (now - f.start)/f.ms));
+    var f = flight, elapsed = Math.max(0, now - f.start), leg = 0;
+    while (leg < f.legs.length && elapsed >= f.legs[leg]) elapsed -= f.legs[leg++];
+    if (leg === f.legs.length){
+      setDrawn(f.to);
+      if (f.follow) followTip();
+      flight = null;
+      showMontage(null);
+      return;
+    }
+    var montage = f.legs.length > 1;
+    var t = Math.min(1, elapsed / (f.legs[leg] - (montage ? NOMAD_LANDING_MS : 0)));
     var eased = (1 - Math.cos(t*Math.PI))/2;
-    setDrawn(t === 1 ? f.to : f.from + (f.to - f.from)*eased);
+    setDrawn(f.from + (f.to - f.from) * (leg + eased)/f.legs.length);
     if (f.follow) followTip();
-    if (t === 1) flight = null;
+    if (montage) showMontage(leg, t);
+  }
+
+  // During the nomad replay the boarding pass flips through every flight, and
+  // a label names each city as the line comes in to land.
+  var cityLabel = document.getElementById('city-label');
+  var labelCity = null;
+
+  function showMontage(leg, t){
+    if (leg === null){ labelCity = null; return; }
+    showCodes(leg ? NOMAD[leg-1].code : STOPS[3].code, NOMAD[leg].code);
+    calloutAge.textContent = NOMAD[leg].year === 1 ? 'Year one' : 'Year two';
+    labelCity = t > 0.45 ? NOMAD[leg] : null;
+  }
+
+  function updateCityLabel(){
+    var show = false;
+    if (labelCity){
+      var p = globeGroup.localToWorld(latLonToVector3(labelCity.lat, labelCity.lon, RADIUS));
+      show = p.z > RADIUS * 0.25; // on the side facing us
+      p.project(camera);
+      if (show) {
+        if (cityLabel.textContent !== labelCity.name) cityLabel.textContent = labelCity.name;
+        cityLabel.style.transform = 'translate(' +
+          Math.round((p.x+1)/2 * wrap.clientWidth + 12) + 'px,' +
+          Math.round((1-p.y)/2 * wrap.clientHeight - 32) + 'px)';
+      }
+    }
+    cityLabel.style.opacity = show ? 1 : 0;
   }
   setDrawn(0);
 
@@ -1157,13 +1328,22 @@
     // Ease between day and night
     Object.keys(palette).forEach(function(key){ palette[key].lerp(paletteTarget[key], ease); });
     night += (nightTarget - night) * ease;
-    hopMeshes.forEach(function(mesh){ mesh.userData.glow.material.opacity = night * 0.16; });
+    // Bring the nomad lines forward for their own stop, and back otherwise
+    var onNomad = activeId === 'nomad';
+    hopMeshes.forEach(function(line){
+      var target = line.userData.nomad === onNomad ? 0.8 : 0.22;
+      line.material.opacity += (target - line.material.opacity) * ease;
+      if (line.userData.glow) line.userData.glow.material.opacity = line.material.opacity * night * 0.2;
+    });
+    cityDotMat.opacity += ((onNomad ? 1 : 0.35) - cityDotMat.opacity) * ease;
     travellerGlow.scale.setScalar(pulse);
     stars.material.opacity = night * 0.7;
     stars.visible = night > 0.01;
     stars.rotation.y = displayY * 0.12;
     stars.rotation.x = displayX * 0.12;
 
+    globeGroup.updateMatrixWorld();
+    updateCityLabel();
     renderer.render(scene, camera);
   }
   requestAnimationFrame(animate);
