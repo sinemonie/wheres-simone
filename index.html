@@ -987,6 +987,7 @@
 
   function drawRoute(to, ms, follow){
     flight = null;
+    if (dragging) follow = false; // don't pull the globe out of the visitor's hand
     if (reduceMotion || !ms){
       setDrawn(to);
       if (follow) followTip();
