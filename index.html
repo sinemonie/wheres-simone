@@ -522,8 +522,8 @@
   var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // The nomad years, hop by hop, between LA and London. "code" goes on the
-  // boarding pass; "side" lists trips made from that base (dots, no lines).
-  // Simplified: returns to the same base and airport connections are left out.
+  // boarding pass. A line means a longer stay; shorter visits are listed under
+  // "side" of the hop they show up with, and get a dot but no line.
   var NOMAD = [
     { year:1, code:'SPU', name:'Split', country:'Croatia', lat:43.51, lon:16.44 },
     { year:1, code:'PRG', name:'Prague', country:'Czechia', lat:50.08, lon:14.44, side:[
@@ -533,10 +533,9 @@
     { year:1, code:'KIX', name:'Kyoto', country:'Japan', lat:35.01, lon:135.77, side:[
       ['Fukuoka','Japan',33.59,130.40], ['Nagasaki','Japan',32.75,129.88], ['Onomichi','Japan',34.41,133.20], ['Osaka','Japan',34.69,135.50] ] },
     { year:1, code:'KUL', name:'Kuala Lumpur', country:'Malaysia', lat:3.14, lon:101.69, side:[
-      ['Langkawi','Malaysia',6.35,99.80], ['Hong Kong',null,22.32,114.17] ] },
-    { year:1, code:'CNX', name:'Chiang Mai', country:'Thailand', lat:18.79, lon:98.99 },
-    { year:1, code:'SYD', name:'Sydney', country:'Australia', lat:-33.87, lon:151.21 },
-    { year:1, code:'AKL', name:'Auckland', country:'New Zealand', lat:-36.85, lon:174.76 },
+      ['Langkawi','Malaysia',6.35,99.80], ['Singapore','Singapore',1.35,103.82], ['Hong Kong',null,22.32,114.17] ] },
+    { year:1, code:'CNX', name:'Chiang Mai', country:'Thailand', lat:18.79, lon:98.99, side:[
+      ['Auckland','New Zealand',-36.85,174.76] ] },
     { year:1, code:'EZE', name:'Buenos Aires', country:'Argentina', lat:-34.60, lon:-58.38 },
     { year:1, code:'COR', name:'Córdoba', country:'Argentina', lat:-31.42, lon:-64.18, side:[
       ['Santiago','Chile',-33.45,-70.67], ['El Calafate','Argentina',-50.34,-72.26] ] },
@@ -550,20 +549,14 @@
       ['Pachuca','Mexico',20.12,-98.74], ['Puebla','Mexico',19.04,-98.21] ] },
     { year:2, code:'TPE', name:'Taipei', country:'Taiwan', lat:25.03, lon:121.57 },
     { year:2, code:'HAN', name:'Hanoi', country:'Vietnam', lat:21.03, lon:105.85, side:[
-      ['Phong Nha','Vietnam',17.61,106.31], ['Huế','Vietnam',16.46,107.59], ['Ho Chi Minh City','Vietnam',10.78,106.70] ] },
-    { year:2, code:'PUS', name:'Busan', country:'South Korea', lat:35.18, lon:129.08 },
+      ['Phong Nha','Vietnam',17.61,106.31], ['Huế','Vietnam',16.46,107.59], ['Ho Chi Minh City','Vietnam',10.78,106.70],
+      ['Busan','South Korea',35.18,129.08] ] },
     { year:2, code:'SYD', name:'Sydney', country:'Australia', lat:-33.87, lon:151.21, side:[
       ['Melbourne','Australia',-37.81,144.96] ] },
     { year:2, code:'NRT', name:'Tokyo', country:'Japan', lat:35.68, lon:139.69, side:[
-      ['Hakuba','Japan',36.70,137.86] ] },
-    { year:2, code:'CNX', name:'Chiang Mai', country:'Thailand', lat:18.79, lon:98.99 },
-    { year:2, code:'REP', name:'Siem Reap', country:'Cambodia', lat:13.36, lon:103.86, side:[
-      ['Phnom Penh','Cambodia',11.56,104.92] ] },
-    { year:2, code:'KEF', name:'Iceland', country:'Iceland', lat:64.00, lon:-22.56, side:[
-      ['Borgarnes','Iceland',64.54,-21.92] ] },
-    { year:2, code:'CDG', name:'Paris', country:'France', lat:48.86, lon:2.35 },
+      ['Hakuba','Japan',36.70,137.86], ['Siem Reap','Cambodia',13.36,103.86], ['Phnom Penh','Cambodia',11.56,104.92],
+      ['Keflavík','Iceland',64.00,-22.56], ['Borgarnes','Iceland',64.54,-21.92], ['Paris','France',48.86,2.35] ] },
     { year:2, code:'JFK', name:'New York', country:'United States', lat:40.68, lon:-73.94 },
-    { year:2, code:'SIN', name:'Singapore', country:'Singapore', lat:1.35, lon:103.82 },
     { year:2, code:'TPE', name:'Taipei', country:'Taiwan', lat:25.03, lon:121.57 }
   ];
 
