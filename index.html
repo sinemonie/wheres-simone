@@ -1077,11 +1077,11 @@
   });
 
   // How long each nomad hop takes, landing included: longer flights get longer
-  var NOMAD_LANDING_MS = 250;
+  var NOMAD_LANDING_MS = 370;
   var nomadLegs = NOMAD.map(function(city, i){
     var prev = i ? NOMAD[i-1] : STOPS[3];
     var angle = latLonToVector3(prev.lat, prev.lon, 1).angleTo(latLonToVector3(city.lat, city.lon, 1));
-    return 400 + angle * 180/Math.PI * 6 + NOMAD_LANDING_MS;
+    return 520 + angle * 180/Math.PI * 6.5 + NOMAD_LANDING_MS;
   });
 
   // Where to look for the nomad leg as a whole: east Asia, where most of its
