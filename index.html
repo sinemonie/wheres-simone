@@ -560,13 +560,23 @@
     calloutEl.classList.add('show');
   }
 
-  function goToStop(index){
-    var stop = STOPS[index];
-    setActiveLeg(stop.id);
+  // How far along the route (in hops) each stop sits. The nomad leg has no
+  // fixed place, so it's the halfway point of the LA → London hop.
+  var STOP_PROGRESS = [0, 1, 2, 3, 3.5, 4];
+  var ROUTE_END = 4;
+
+  function selectStop(index){
+    setActiveLeg(STOPS[index].id);
     showCallout(index);
+  }
+
+  // Jump straight to a stop, with the whole route showing
+  function goToStop(index, drawMs){
+    var stop = STOPS[index];
+    selectStop(index);
     if (!globeReady) return;
 
-    revealRoute(index);
+    drawRoute(ROUTE_END, drawMs || 700, false);
     if (stop.lat !== null){
       flyTo(stop.lat, stop.lon);
     } else {
@@ -576,43 +586,54 @@
     }
   }
 
-  // Replay — clears the route, then draws it again stop by stop.
+  // Replay — clears the route, then flies it again: each line draws itself
+  // while the camera follows its tip.
   // Pressing the button again, or picking a stop, ends it early.
   var replayTimer = null;
   var replayLabel = document.getElementById('replay-label');
 
   function startReplay(){
     clearTimeout(introTimer);
-    if (globeReady) hideRoute();
+    if (globeReady) clearRoute();
     replayLabel.textContent = 'Stop replay';
     var i = 0;
     function step(){
-      goToStop(i);
-      i++;
-      if (i < STOPS.length){
-        replayTimer = setTimeout(step, 2200);
-      } else {
-        replayTimer = null;
-        replayLabel.textContent = 'Do it all again';
+      var flightMs = 0;
+      selectStop(i);
+      if (globeReady){
+        if (i === 0){
+          flyTo(STOPS[0].lat, STOPS[0].lon);
+        } else {
+          flightMs = reduceMotion ? 0 : 2200 * Math.sqrt(STOP_PROGRESS[i] - STOP_PROGRESS[i-1]);
+          drawRoute(STOP_PROGRESS[i], flightMs, true);
+        }
       }
+      // Time to land and read the card; longer cards get longer
+      var pause = 1300 + STOPS[i].blurb.length * 9;
+      i++;
+      replayTimer = setTimeout(i < STOPS.length ? step : endReplay, flightMs + pause);
     }
     step();
+  }
+
+  function endReplay(){
+    replayTimer = null;
+    replayLabel.textContent = 'Do it all again';
   }
 
   function stopReplay(){
     clearTimeout(introTimer);
     if (replayTimer === null) return;
     clearTimeout(replayTimer);
-    replayTimer = null;
-    replayLabel.textContent = 'Do it all again';
-    if (globeReady) revealRoute(STOPS.length-1);
+    endReplay();
+    if (globeReady) drawRoute(ROUTE_END, 700, false);
   }
 
   document.getElementById('replay-btn').addEventListener('click', function(){
     if (replayTimer === null) startReplay(); else stopReplay();
   });
 
-  var introTimer = setTimeout(function(){ goToStop(STOPS.length-1); }, 700);
+  var introTimer = setTimeout(function(){ goToStop(STOPS.length-1, 2400); }, 700);
 
   // ---------------------------------------------------------------
   // Light / dark. The theme is just <html data-theme="light|dark">, so a
@@ -871,19 +892,31 @@
     return pts;
   }
 
+  var ARC_SEGMENTS = 160, ARC_SIDES = 8;
+
   function arcMesh(points){
     var curve = new THREE.CatmullRomCurve3(points);
-    function tube(radius){
+    function tube(radius, opacity){
       return new THREE.Mesh(
-        new THREE.TubeGeometry(curve, points.length*2, radius, 8, false),
-        flatMaterial(palette.accent, { transparent:true, opacity:0, depthWrite:false })
+        new THREE.TubeGeometry(curve, ARC_SEGMENTS, radius, ARC_SIDES, false),
+        flatMaterial(palette.accent, { transparent:true, opacity:opacity, depthWrite:false })
       );
     }
-    var line = tube(0.5);
+    var line = tube(0.5, 0.8);
     // Wider faint tube around the line; reads as a glow at night
-    line.userData.glow = tube(1.3);
+    line.userData.glow = tube(1.3, 0);
+    line.userData.curve = curve;
     line.add(line.userData.glow);
     return line;
+  }
+
+  // Show only the first part of an arc (0–1), by limiting how much of the
+  // tube is drawn. Triangles are ordered from start to end.
+  function setArcDrawn(line, fraction){
+    var count = Math.round(fraction * ARC_SEGMENTS) * ARC_SIDES * 6;
+    line.visible = count > 0;
+    line.geometry.setDrawRange(0, count);
+    line.userData.glow.geometry.setDrawRange(0, count);
   }
 
   // ---------------------------------------------------------------
@@ -921,19 +954,6 @@
     return mesh;
   });
 
-  function fadeMesh(mesh, to, dur){
-    var fadeId = mesh.userData.fadeId = (mesh.userData.fadeId || 0) + 1;
-    var from = mesh.material.opacity;
-    var start = performance.now();
-    function step(now){
-      if (mesh.userData.fadeId !== fadeId) return; // superseded by a reset or newer fade
-      var t = Math.max(0, Math.min(1, (now-start)/dur));
-      mesh.material.opacity = from + (to-from)*t;
-      if (t<1) requestAnimationFrame(step);
-    }
-    requestAnimationFrame(step);
-  }
-
   function showMarker(id){
     var m = markerGroups[id];
     if (!m || m.visible) return;
@@ -949,27 +969,70 @@
     requestAnimationFrame(step);
   }
 
-  var revealedUpTo = -1;
+  // ---------------------------------------------------------------
+  // Drawing the route. "drawn" is how many hops are showing; 2.5 means two
+  // full lines and half of the third.
+  // ---------------------------------------------------------------
+  var drawn = 0;
+  var flight = null; // { from, to, start, ms, follow }
 
-  // Show every pin and line up to and including this stop. The nomad leg has
-  // no pin, so it is represented by the LA → London line.
-  function revealRoute(index){
-    for (var i=0; i<=index; i++) showMarker(STOPS[i].id);
-    var hop = Math.min(index-1, hopMeshes.length-1);
-    while (revealedUpTo < hop){
-      revealedUpTo++;
-      fadeMesh(hopMeshes[revealedUpTo], 0.8, 700);
+  // The dot at the tip of a line that's still being drawn
+  var traveller = new THREE.Mesh(new THREE.SphereGeometry(1.25, 16, 16), flatMaterial(palette.accent));
+  var travellerGlow = new THREE.Mesh(
+    new THREE.SphereGeometry(2.6, 16, 16),
+    flatMaterial(palette.accent, { transparent:true, opacity:0.28, depthWrite:false })
+  );
+  traveller.add(travellerGlow);
+  globeGroup.add(traveller);
+
+  function drawRoute(to, ms, follow){
+    flight = null;
+    if (reduceMotion || !ms){
+      setDrawn(to);
+      if (follow) followTip();
+    } else if (to !== drawn){
+      flight = { from:drawn, to:to, start:performance.now(), ms:ms, follow:follow };
     }
   }
 
-  function hideRoute(){
+  function clearRoute(){
+    flight = null;
     Object.keys(markerGroups).forEach(function(id){ markerGroups[id].visible = false; });
-    hopMeshes.forEach(function(mesh){
-      mesh.userData.fadeId = (mesh.userData.fadeId || 0) + 1;
-      mesh.material.opacity = 0;
-    });
-    revealedUpTo = -1;
+    setDrawn(0);
   }
+
+  function setDrawn(value){
+    drawn = value;
+    hopMeshes.forEach(function(line, i){
+      setArcDrawn(line, Math.max(0, Math.min(1, drawn - i)));
+    });
+    // Pins appear as the line reaches them
+    STOPS.forEach(function(stop, i){
+      if (drawn >= STOP_PROGRESS[i]) showMarker(stop.id);
+    });
+    var hop = Math.floor(drawn);
+    traveller.visible = drawn > hop;
+    if (traveller.visible) traveller.position.copy(hopMeshes[hop].userData.curve.getPointAt(drawn - hop));
+  }
+
+  // Point the camera at the end of what's been drawn
+  function followTip(){
+    var hop = Math.min(Math.floor(drawn), hopMeshes.length-1);
+    var p = hopMeshes[hop].userData.curve.getPointAt(drawn - hop).normalize();
+    // Inverse of latLonToVector3
+    flyTo(Math.asin(p.y) * 180/Math.PI, Math.atan2(p.z, -p.x) * 180/Math.PI - 180);
+  }
+
+  function updateFlight(now){
+    if (!flight) return;
+    var f = flight;
+    var t = Math.max(0, Math.min(1, (now - f.start)/f.ms));
+    var eased = (1 - Math.cos(t*Math.PI))/2;
+    setDrawn(t === 1 ? f.to : f.from + (f.to - f.from)*eased);
+    if (f.follow) followTip();
+    if (t === 1) flight = null;
+  }
+  setDrawn(0);
 
   // ---------------------------------------------------------------
   // Camera fly / globe rotation
@@ -1007,6 +1070,7 @@
   function pointerDown(e){
     dragging = true;
     wrap.classList.add('dragging');
+    if (flight) flight.follow = false; // the visitor has the controls until the next leg
     var p = e.touches ? e.touches[0] : e;
     lastX = p.clientX; lastY = p.clientY;
     autoRotate = false;
@@ -1063,6 +1127,8 @@
     var dt = Math.max(0, Math.min(0.1, (now - lastFrame)/1000));
     lastFrame = now;
 
+    updateFlight(now);
+
     var idle = now - lastInteraction > 3200;
     if (idle && !dragging && !reduceMotion){
       autoRotate = true;
@@ -1089,7 +1155,8 @@
     // Ease between day and night
     Object.keys(palette).forEach(function(key){ palette[key].lerp(paletteTarget[key], ease); });
     night += (nightTarget - night) * ease;
-    hopMeshes.forEach(function(mesh){ mesh.userData.glow.material.opacity = mesh.material.opacity * night * 0.2; });
+    hopMeshes.forEach(function(mesh){ mesh.userData.glow.material.opacity = night * 0.16; });
+    travellerGlow.scale.setScalar(pulse);
     stars.material.opacity = night * 0.7;
     stars.visible = night > 0.01;
     stars.rotation.y = displayY * 0.12;
