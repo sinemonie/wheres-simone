@@ -51,7 +51,8 @@
     --shadow:rgba(20,22,31,0.16);
     --globe-ocean:#ffffff;
     --globe-land:#eeece7;
-    --globe-dots:#a3a5ab;
+    --globe-dots:#bfc1c6;
+    --globe-city:#075e59;
     --globe-pin:#4b4e5a;
     --globe-rim:#c3c8d0;
     --globe-halo:#b9d9d8;
@@ -76,7 +77,8 @@
     --shadow:rgba(0,0,0,0.6);
     --globe-ocean:#0b111e;
     --globe-land:#141c2d;
-    --globe-dots:#5a6885;
+    --globe-dots:#4d5a75;
+    --globe-city:#eafffd;
     --globe-pin:#d5daea;
     --globe-rim:#1c5862;
     --globe-halo:#1c8f92;
@@ -808,7 +810,7 @@
   // ---------------------------------------------------------------
   var palette = {}, paletteTarget = {};
   var PALETTE_VARS = {
-    ocean:'--globe-ocean', land:'--globe-land', dots:'--globe-dots', pin:'--globe-pin',
+    ocean:'--globe-ocean', land:'--globe-land', dots:'--globe-dots', pin:'--globe-pin', city:'--globe-city',
     rim:'--globe-rim', halo:'--globe-halo', accent:'--accent'
   };
   var night = 0, nightTarget = 0;
@@ -1046,6 +1048,7 @@
   var hopMeshes = [];
   function addHop(a, b, nomadYear){
     var line = arcMesh(a, b, nomadYear);
+    line.renderOrder = 2;
     globeGroup.add(line);
     hopMeshes.push(line);
   }
@@ -1053,21 +1056,31 @@
   NOMAD.forEach(function(city, i){ addHop(i ? NOMAD[i-1] : STOPS[3], city, city.year); });
   addHop(NOMAD[NOMAD.length-1], STOPS[5]);
 
-  // Small dots for nomad cities and side trips
-  var cityDotMat = flatMaterial(palette.pin, { transparent:true });
-  var cityDotGeo = new THREE.SphereGeometry(1, 12, 12);
+  // Small dots for nomad cities and side trips. Each sits on an ocean-coloured
+  // disc that clears the land pattern around it, so it stands out.
+  var cityDotMat = flatMaterial(palette.city, { transparent:true });
+  var cityGapMat = flatMaterial(palette.ocean, { transparent:true, depthWrite:false });
+  var cityDotGeo = new THREE.SphereGeometry(1, 16, 16);
+  var cityGapGeo = new THREE.CircleGeometry(1, 24);
   var cityDots = [];
   NOMAD.forEach(function(city, i){
     function addDot(lat, lon, size){
+      var group = new THREE.Group();
       var dot = new THREE.Mesh(cityDotGeo, cityDotMat);
-      dot.position.copy(latLonToVector3(lat, lon, RADIUS+0.6));
+      var gap = new THREE.Mesh(cityGapGeo, cityGapMat);
+      group.position.copy(latLonToVector3(lat, lon, RADIUS+0.5));
+      group.lookAt(group.position.clone().multiplyScalar(2));
+      gap.scale.setScalar(size + 0.9);
       dot.scale.setScalar(size);
-      dot.visible = false;
-      globeGroup.add(dot);
-      cityDots.push({ mesh:dot, at:NOMAD_FIRST + i + 1 });
+      gap.renderOrder = 1; // land, then gaps, then lines and dots
+      dot.renderOrder = 3;
+      group.add(gap, dot);
+      group.visible = false;
+      globeGroup.add(group);
+      cityDots.push({ mesh:group, at:NOMAD_FIRST + i + 1 });
     }
-    addDot(city.lat, city.lon, 0.85);
-    (city.side || []).forEach(function(t){ addDot(t[2], t[3], 0.55); });
+    addDot(city.lat, city.lon, 1.25);
+    (city.side || []).forEach(function(t){ addDot(t[2], t[3], 0.8); });
   });
 
   // How long each nomad hop takes, landing included: longer flights get longer
@@ -1280,6 +1293,9 @@
     // Size and place the globe so it fits the space and clears the title and card
     var narrow = window.innerWidth <= 760;
     var radiusPx = narrow ? Math.min(w*0.46, h*0.27) : Math.min(w*0.40, h*0.42);
+    // Keep city dots legible when the globe is small
+    var dotScale = Math.max(1, Math.min(1.6, 260/radiusPx));
+    cityDots.forEach(function(d){ d.mesh.scale.setScalar(dotScale); });
     var offsetX = narrow ? 0 : w*0.09;
     var offsetY = narrow ? -h*0.06 : h*0.04;
     var tanHalfFov = Math.tan(camera.fov * Math.PI / 360);
@@ -1335,7 +1351,8 @@
       line.material.opacity += (target - line.material.opacity) * ease;
       if (line.userData.glow) line.userData.glow.material.opacity = line.material.opacity * night * 0.2;
     });
-    cityDotMat.opacity += ((onNomad ? 1 : 0.35) - cityDotMat.opacity) * ease;
+    cityDotMat.opacity += ((onNomad ? 1 : 0.55) - cityDotMat.opacity) * ease;
+    cityGapMat.opacity = cityDotMat.opacity;
     travellerGlow.scale.setScalar(pulse);
     stars.material.opacity = night * 0.7;
     stars.visible = night > 0.01;
